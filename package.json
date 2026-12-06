@@ -1,13 +1,13 @@
-services:
-  - type: web
-    name: githubaccess-brokerxom
-    runtime: node
-    plan: free
-    buildCommand: npm install --omit=dev
-    startCommand: npm start
-    healthCheckPath: /
-    envVars:
-      - key: NODE_VERSION
-        value: 20.19.0
-      - key: KEYROOM_PUBLIC_ORIGIN
-        sync: false
+{
+  "name": "githubaccess-brokerxom",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Experimental ephemeral GitHub access broker",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/ui-unit.cjs && node tests/integration.cjs"
+  }
+}
