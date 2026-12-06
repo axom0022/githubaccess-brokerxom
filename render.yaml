@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: keyroom-broker
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 20.19.0
+      - key: KEYROOM_PUBLIC_ORIGIN
+        sync: false
