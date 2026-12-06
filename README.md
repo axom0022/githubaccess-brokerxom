@@ -49,4 +49,7 @@ Use `*` for every supported HTTP method. `ALLOW * api /` allows the whole API re
 this is still under work and will receive further updates.
 case use example : pushing your terminal work to GitHub.
 
+you can use it by local 
+OR
+use the website
 
