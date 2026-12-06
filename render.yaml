@@ -5,9 +5,17 @@ services:
     plan: free
     buildCommand: npm install --omit=dev
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: 20.19.0
-      - key: KEYROOM_PUBLIC_ORIGIN
+      - key: NODE_ENV
+        value: production
+      - key: KEYROOM_TRUST_PROXY
+        value: '1'
+      - key: KEYROOM_OWNER_ORIGIN
         sync: false
+      - key: KEYROOM_ACCESS_ORIGIN
+        sync: false
+      - key: KEYROOM_ACCESS_ORIGINS
+        value: https://keyroom-seven.vercel.app

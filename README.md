@@ -1,55 +1,109 @@
-# githubaccess-brokerxom
-githubaccess brokerxom provides safe, controlled access to a GitHub access token without security risks and no permenant access
+# githubaccess brokerxom
 
-githubaccess brokerxom, in-memory GitHub access broker for people and services. Start it with `node server.js` and open http://localhost:3000. It requires Node.js 20+ and, for Git operations, a standard Git client. The owner connects a GitHub personal access token; recipients receive a different, expiring githubaccess brokerxom key. GitHub ultimately applies the original token's permissions and repository protections.
+githubaccess brokerxom is an experimental, memory-only GitHub authorization broker. An owner connects the original GitHub token, defines narrow permissions, and gives a recipient a separate temporary credential. The original token is never returned to recipients.
 
-## Access types
+This is not an independently audited security product. Use a fine-grained GitHub token restricted to the repositories and permissions needed for a test. A server operator or a compromised server can access the original token while the owner session is active. Restarting the process clears sessions, grants, pending requests, pairings, and audit entries.
 
-Each grant can have a custom hard lifetime (1-480 minutes), inactivity timeout, and an optional authenticated-request limit, and an optional per-key rolling rate limit (requests per number of seconds). Rate-limited attempts return 429 and do not extend inactivity. The rolling limit counts authenticated requests, including denied operations, recipient-page checks, and individual Git protocol steps. Rotation preserves the rolling-window history, so it does not reset a rate limit. The server also has a separate global IP-based limiter. The owner session can end earlier than the chosen hard lifetime. Every authenticated request counts, including opening the recipient page, blocked requests and individual Git protocol steps. An exhausted count prevents new authenticated requests but does not automatically cancel in-flight requests or already-pending file approvals. The limit is a request budget, not a count of human actions.
+## Access modes
 
-The owner session is authenticated with a separate high-privilege owner-session key held in the current browser tab’s session storage when available (and otherwise only in JavaScript memory); it is not the recipient key. Do not share it. This avoids relying on third-party cookies in the embedded preview.
+The four modes are independent. Selecting one does not implicitly grant another.
 
-Owners can rotate an unexpired key: its old key is immediately revoked, pending requests for the old key can no longer be approved, and the new key keeps the original hard expiry while its inactivity timer and request count reset. To change any permissions, revoke the old key and create a new grant.
+Account actions are limited to changing the GitHub display name and creating a personal repository. Repository creation always requires exact owner approval, even when other account approvals are disabled. Private-only repository creation is the default. Account-wide API endpoints are a separate control.
 
-Custom fields are name/value notes visible to recipients. They are not security controls; do not put secrets in them. A grant's Details button shows the policies and custom fields, not the secret key.
+Simple file access supports selected repositories, exact branch allow and block lists, an optional path prefix, blocked paths, and read, write, and delete actions. An empty branch allow list means only the suggested default branch. Blocked branches win. File changes require owner approval by default. The path prefix and blocked paths also bound every Git push.
 
-Each grant may include any combination of:
+Normal Git access supports clone and fetch and staged push for selected repositories. Clone and fetch advertise only allowed, non-blocked branches and hide other branch names. They expose every path on those branches, so the broker fails closed when a file prefix or blocked paths are configured. Git push is restored behind exact staged inspection and approval by default.
 
-0. **Account actions:** Change the owner's GitHub profile display name (not the username), and/or create a repository under the owner's personal account. These require no existing repository to be selected. The owner can require approval and make new repositories private-only; both defaults are on. The recipient uses the account controls on their link, or sends `POST /api/account` with `{"action":"profile_name","name":"New Name"}` or `{"action":"create_repo","name":"new-repo","private":true}`. If approval is enabled, this returns a request ID; the owner must approve in their dashboard. A new repository is initialized with a README but is not automatically added to Git access. GitHub must authorize the action: a fine-grained token needs Profile write to change the display name and sufficient repository creation permissions for creation. Classic tokens need the relevant scopes. These controls do not apply to custom GitHub API rules, which can allow the same actions independently and without approval.
-1. **Simple file access:** Read, create/update, or delete individual files on selected repositories, a recipient-selected branch (with a suggested default), an optional allowed path prefix, and optional blocked file/folder prefixes. The blocked paths take precedence. Writes and deletions can require owner approval in the dashboard.
-2. **Normal Git over HTTP:** Clone/fetch and/or push selected repositories using a Git client. This is Git smart HTTP, not a simulated push. When prompted, the recipient uses any username and their githubaccess brokerxom key as the password. The remote is `https://YOUR-BROKER-HOST/git/OWNER/REPO.git`. For example, `git -c credential.helper= clone REMOTE` disables configured credential helpers for that command; use the same option when pushing to avoid saving the key. Never put the key in the remote URL.
-3. **GitHub API proxy:** Method and path-prefix allow/block rules for `api.github.com` (service `api`, including REST and GraphQL) and `uploads.github.com` (service `uploads`). Clients send a githubaccess brokerxom key as `Authorization: Bearer KEY` to `https://YOUR-BROKER-HOST/github/PATH` or `https://YOUR-BROKER-HOST/uploads/PATH`. For example, `/github/repos/owner/repo/issues` maps to GitHub's `/repos/owner/repo/issues` endpoint, preserving query parameters and the request body. GitHub sees the owner's token, never the recipient's githubaccess brokerxom key.
+GitHub API access uses explicit allow and block rules. Rules can be created through quick choices, friendly fields, the bundled REST catalog, or custom exact and prefix rules. Repository access, account-wide endpoints, sensitive repository and administration endpoints, GraphQL, and uploads have separate controls. API writes require exact owner approval by default.
 
-The bundled catalog contains 1,288 operations from the official [GitHub REST API OpenAPI description](https://github.com/github/rest-api-description), retrieved 2026-12-06. Search by action or category and add an allow or block rule. For each path field, provide a specific value or `*` for any single path segment. Exact values can include a slash where GitHub accepts it; `*` does not cross slashes. The catalog is a snapshot and does not automatically update. Not every action will work with every token, and redirected downloads and other protocol limitations still apply. The app also offers plain-language quick choices for viewing account information, listing accessible repositories, viewing selected repositories, and listing or creating issues and pull requests. Quick choices generate exact-method, exact-path API rules. These API requests execute directly without owner approval. The built-in account and file tools have separate approval options.
+## Separate owner and recipient portals
 
-Advanced API rules are written one per line, for example:
+The owner application and recipient portal now have different HTML documents and JavaScript bundles. The owner portal is served at `/` and loads `/app.js`. The recipient portal is served at `/access` and `/pair` and loads `/recipient.js` and `/pair.js`. The recipient bundle contains no owner token-connection code, owner session storage, or owner approval functions. The owner bundle contains no recipient pairing implementation.
 
-```
-ALLOW GET api /repos/owner/repo/issues
-ALLOW POST api /repos/owner/repo/issues
-BLOCK DELETE api /repos/owner/repo
-EXACT ALLOW GET api /user
-```
+Production requires two distinct origins. Set `KEYROOM_OWNER_ORIGIN` to the private owner-portal origin and `KEYROOM_ACCESS_ORIGIN` to the recipient-portal origin. `KEYROOM_OWNER_ORIGINS` and `KEYROOM_ACCESS_ORIGINS` can contain comma-separated aliases. The owner origin receives owner pages and owner APIs only. The recipient origin receives recipient pages, recipient APIs, Git transport, and GitHub API proxy routes only. Shared health and stylesheet routes remain available. Both hostnames must route to this broker so it can enforce the boundary; do not publish both bundles on one unrestricted static origin.
 
-Use `*` for every supported HTTP method. `ALLOW * api /` allows the whole API reachable by the token, including GraphQL; `ALLOW * uploads /` enables upload endpoints. A matching block always wins, and unmatched requests are denied. Rules prefixed with EXACT match only the listed path; other rules match the listed path and descendants. Allow rules match paths case-sensitively; block rules match case-insensitively to prevent common bypasses. Prefix rules require a path boundary. Rules act on HTTP method and path, not GitHub's semantic actions: the same action or data can be accessible through a different allowed endpoint, including GraphQL. A rule allowing `POST /graphql` permits any GraphQL operation the token can perform. Check your rules carefully.
+The owner creates share and handoff links using the configured recipient origin. The recipient portal uses its own origin for API requests. If a reverse proxy such as Vercel is used, route both hostnames to the backend and preserve the original host or origin for portal classification. The direct Git origin, including Render's external URL when configured, is treated as a recipient endpoint. Local development without portal-origin variables keeps both portals on the local origin for convenience; that mode does not provide origin isolation.
 
-**The four access types are independent.** Selected repositories constrain simple file and Git operations, not the API proxy. Optional exact-name branch allow and block lists apply to simple file access and to ordinary Git pushes; empty lists impose no branch restriction and block takes precedence. With branch rules enabled, the Git broker inspects every pushed ref and blocks tags, non-branch refs, signed pushes, unsupported push formats, and compressed HTTP pushes. Git fetch/clone can still read the full repository and its branches. File-path rules and file approval apply only to the simple file interface. GitHub API calls are independent of those branch/path/approval rules and can change branches if permitted by the API rules. GitHub branch protection and token restrictions should be used as additional safeguards.
+## File protections
 
-## Limitations
+File operations validate the repository, action, branch, and relative path before contacting GitHub. Git metadata paths, secret-like filenames, parent traversal, symbolic links, and submodule paths are rejected. The broker reads the branch head and complete Git tree, rejects links in parent directories, and uses a Git blob, tree, commit, and branch-ref transition rather than a blind contents replacement.
 
-- The Arena preview is access-protected; its link and Git/API URLs may not be reachable by other people outside the preview session. Use a separately hosted instance to share, after a security review.
-- This is a prototype, **not independently audited or production-ready**. A leaked broker key can perform any permitted operations until revoked or expired. Approval can protect built-in account changes and simple-file writes and deletes, not reads, Git or direct API calls. No system can honestly promise zero risk from a leaked bearer key.
-- The server receives and holds the original token in process memory. The server operator or a compromised server can access it. Use a trusted host, HTTPS, and a fine-grained GitHub token restricted to necessary repositories and permissions. Never expose a valuable full-access token to an untrusted host.
-- All state is in memory. Restarting the process invalidates sessions, GitHub tokens, access keys and pending changes. The owner session expires after eight hours. Grants have both a fixed expiry and an inactivity timeout. Revoking a key aborts active proxy requests where possible, but a change already accepted by GitHub cannot be undone automatically.
-- The proxy supports GET, HEAD, OPTIONS, POST, PUT, PATCH and DELETE, selected GitHub-related headers, and request bodies up to 100 MB. It does not follow upstream redirects, so GitHub endpoints that require redirects (such as some downloads), Git LFS, and other GitHub hosts are not fully supported. The proxy is not a promise that every GitHub feature or protocol is supported.
-- API paths are checked against rules after decoding; allow rules are case-sensitive and block rules are case-insensitive; encoded backslashes, double-encoded paths, and ambiguous paths are rejected. Block rules cannot account for equivalent actions exposed by other endpoints or GraphQL.
-- Git push requires GitHub token contents permissions and may also require GitHub workflow permissions depending on the files. GitHub branch rules and token permissions still apply.
-- A production system needs independent security review, encrypted secret storage and key management, strong owner authentication, hardened session and CSRF controls, distributed rate limits, audit logs, monitoring, durable shared state, and safeguards for long-running requests. This server is not designed for serverless deployment or multiple independent instances.
+A pending file request captures the old branch head, old blob, complete old content, proposed content, mode, and proposed Git blob. Approval requires the request fingerprint. Applying the request first verifies that the branch head is unchanged. The resulting tree and commit are checked, and the ref update uses a non-force transition. The branch is read again after the update. Deletion review includes the complete text file being deleted. Binary deletions show an explicit binary notice, old blob, mode, and base head rather than pretending to render the bytes.
 
-this is still under work and will receive further updates.
-case use example : pushing your terminal work to GitHub.
+When file approval is disabled, automatic writes are limited to small documentation and text-data files without detected credential material. Code, configuration, executable files, binary replacement, deletion, links, and protected paths are blocked; they require exact file approval to be enabled. Secret detection is pattern-based and incomplete. It is not a malware scanner or a guarantee that content is safe.
 
-you can use it by local 
-OR
-use the website
+## Git push protections
 
+Git pushes are written to an isolated temporary bare repository first. The broker does not forward the recipient's pack directly to GitHub. It validates pkt-line commands, allows only branch updates, rejects branch deletion and tags, checks the configured branch scope, and inspects every commit in the proposed transition. It rejects merges, non-fast-forward updates, missing objects, symbolic links, submodules, Git metadata changes, secret-like paths, detected credential material, oversized changes, and too many commits or files.
+
+The owner sees each old and new branch head, commit, old and new file blob, mode transition, and complete unified diff. The path prefix and blocked paths are enforced for every commit and final file transition, including automatic pushes. A SHA-256 review digest binds every reviewed commit, file transition, and diff to the approval fingerprint. Approval requires that fingerprint. Before applying, the broker verifies the current remote branch head through the GitHub API. The final push uses force-with-lease against the approved old head and verifies the resulting ref. A changed branch or altered staged review invalidates the approval.
+
+Automatic Git push, when explicitly enabled, accepts only fast-forward documentation changes on existing branches inside the configured path scope, with at most five commits, ten file revisions, 1 MB of total content, and clean commit messages. With exact Git approval enabled, new branches, file deletions, code, configuration, executable modes, and binary content can be reviewed within the same protocol, size, and history limits. Symlink and submodule updates, branch deletion, merges, and non-fast-forward updates are always blocked. A staged push is limited to 100 MB on the wire and a 256 MB temporary inspection area. Four pushes can be prepared concurrently, two staged pushes can wait per owner, and simultaneous push upload buffers share a 256 MB budget. These limits reduce resource exhaustion but do not make a large repository inexpensive to process.
+
+Normal Git clone and fetch expose every path and reachable history on allowed branches, including secret-like files that the simple file tool would hide. They cannot enforce a file prefix or blocked paths, so those grants fail closed instead of silently widening access. Do not enable Git read access when repository-wide branch and history disclosure is unacceptable.
+
+## API protections
+
+API requests require a matching allow rule and no matching block rule. Block rules use case-insensitive path matching. Allow rules remain exact about case and support exact, prefix, and catalog-template matching. Repository and GraphQL endpoint classification is case-insensitive, so path casing cannot bypass repository, account, sensitive, or GraphQL gates. The broker rejects encoded path separators, dot segments, backslashes, control characters, ambiguous paths, and redirects.
+
+Repository API paths require a selected repository. Account-wide paths require the account API switch. Sensitive contents, Git data, repository administration, secrets, hooks, collaborators, branch protection, merge, and dispatch endpoints require the sensitive API switch. Contents API reads must use an allowed branch, reject tag and commit refs, and reject symbolic links and link parent directories. GraphQL requires account-wide access, sensitive access, manual approval, and an explicit GraphQL rule.
+
+Manual API approval captures the method, host service, canonical path, complete query string, content type, body bytes, body size, and SHA-256. The owner must approve that fingerprint. Execution uses the stored bytes rather than recipient-supplied replacement data. Uploads always require manual approval and are stored in bounded temporary files while pending.
+
+Automatic API writes, when explicitly enabled, are limited to selected issue, pull-request, comment, review, and reaction operations with validated fields, small bodies, and no detected credential material. Other writes require manual approval. API rules can reach alternate endpoints that expose related data. Disabling a file action or an exact endpoint does not prove that the same result is impossible through another allowed endpoint.
+
+## Credentials and pairing
+
+Bearer grants return a separate random recipient key once. It can be used with the recipient page, API, and normal Git. The share link does not contain the key. The owner can create an encrypted handoff. The server stores only AES-GCM ciphertext, while the decryption secret stays in the URL fragment and is never sent to the server. A handoff can be retrieved once, expires after 15 minutes, and remains a bearer credential for anyone who obtains the complete link.
+
+Device-paired grants use a one-time pairing code and a P-256 key pair created by the recipient browser. The private key is non-exportable and stored in IndexedDB. Each request is signed with the method, path, query, host, timestamp, and a single-use nonce. The pairing code cannot authenticate by itself. Paired credentials are browser-bound and cannot use normal Git. A compromised browser can still use the credential until it expires or is revoked.
+
+Owner sessions use a separate owner key in browser sessionStorage. Recipient requests never receive the owner key. Keys and tokens should not be placed in URLs, chat messages, shell arguments, logs, persistent Git configuration, or browser localStorage.
+
+## Expiry, limits, approval, and revocation
+
+Grants have a hard lifetime and an idle timeout, each between 1 and 480 minutes. The defaults are a 30-minute lifetime, a five-minute idle timeout, 1,000 authenticated requests, and 60 requests per rolling minute. Request counts include denied attempts and Git protocol steps. Rate history survives rotation, while the request counter resets. Hard expiry is preserved by rotation.
+
+Pending requests expire after five minutes. Approval state is bounded to 20 pending requests per grant, 100 per owner, 500 globally, 16 MB per owner, and 32 MB globally, including processing requests. Staged Git and upload files have separate disk limits. Stored API rules are bounded per owner and globally. Denied and expired requests have their submitted content removed. Revocation removes the credential and handoff, invalidates pending approvals, and aborts tracked in-flight work where the runtime permits it.
+
+Revocation cannot undo a GitHub change that already completed. Network timing can allow an upstream operation to finish after the owner revokes access. Grant credentials remain usable within their permissions until revocation or expiry, so a leaked credential is not zero risk.
+
+The audit log is process-local and bounded to 5,000 entries. It excludes common secret fields and records fingerprints rather than request bodies. Optional file logging uses mode 0600 when possible. The hash chain is not an immutable or tamper-proof audit store.
+
+## Recipient example
+
+For a bearer file grant, open `/access` and enter the key received through a trusted handoff. The page shows the permitted repositories, branches, paths, actions, and approval requirements. To read or write, select a repository, enter a path, choose a branch, and use the file tool. A 202 response means the owner must approve the exact request before it reaches GitHub.
+
+For the API, the recipient can use a browser session on the access page or an HTTP client. Keep the key in an environment variable only for the session, never directly in a command argument. For example:
+
+read -rsp "Access key: " KEYROOM_KEY; echo
+export KEYROOM_KEY
+node -e 'fetch("https://broker.example/api/access", { headers: { Authorization: "Bearer " + process.env.KEYROOM_KEY } }).then(async r => { console.log(r.status, await r.text()) })'
+unset KEYROOM_KEY
+
+For normal Git, use the URL shown for the grant and let Git prompt for credentials:
+
+git -c credential.helper= clone https://broker.example/git/OWNER/REPOSITORY.git
+git -c credential.helper= push origin HEAD
+
+Use `keyroom` as the username and the recipient access key as the password. The owner's GitHub token is never used as the recipient password. A push may be rejected until the owner approves the exact staged request. Check the request ID shown by Git with the grant credential.
+
+For paired access, open `/pair`, enter the grant ID and one-time code, and keep using the same browser profile. Use the forget control when finished on a shared device.
+
+## Local owner page and recipient tunnel
+
+For a local session, start the broker with `npm start` and open `http://localhost:3000`. Connect GitHub and create access from the owner page. When the share window opens for a bearer grant, the broker starts a temporary public tunnel and prepares a one-time recipient link. The owner page and owner APIs stay on localhost. The public tunnel serves only the recipient portal, recipient APIs, Git transport, handoff redemption, and GitHub API proxy routes.
+
+Cloudflared is the first tunnel provider. On Linux x64, the broker can download the pinned cloudflared release into a temporary cache and verifies its size and SHA-256 checksum before execution. Set `CLOUDFLARED_PATH` to use an existing binary, or `KEYROOM_TUNNEL_AUTO_DOWNLOAD=0` to disable downloading. If cloudflared cannot provide a reachable URL, the broker tries localtunnel through `npx`. Set `KEYROOM_TUNNEL_ORIGIN` to an HTTPS tunnel that you manage if you want to use that endpoint instead. Set `KEYROOM_TUNNEL=0` to disable managed tunnels.
+
+The bearer link has the form `/access#handoff.ID.SECRET`. The server stores the encrypted recipient key for one retrieval and the fragment contains the decryption secret. The original GitHub token is never placed in the link. The fragment is not sent to the tunnel in HTTP requests, but the complete link is still a bearer secret and a chat application can log it. Treat the link as sensitive, use a trusted channel, and rely on the short expiry and one-time retrieval to reduce exposure. This does not make an intercepted link safe.
+
+The share window also creates hosted launcher fallbacks for `https://githubacess-brokerxom.vercel.app` and `https://keyroom-seven.vercel.app`. These use the same `/access` endpoint as the hosted version and lead the recipient back to the temporary tunnel. The hosted launcher must be deployed from the updated recipient portal before those fallback links can work. The direct tunnel link remains the primary link and does not depend on the hosted deployment.
+
+The managed tunnel stops when the local broker stops. An owner can also stop it with `DELETE /api/tunnel` from localhost. Tunnel controls are rejected on the public recipient origin, and the public origin cannot retrieve the owner page, owner JavaScript, owner session APIs, or approval controls. Keep the local broker running while the recipient uses the grant.
+
+## Run and test
+
+Run `npm start` to start the local service. Run `npm test` to execute the mocked integration suite and UI checks. The suite covers scoped file access, symlink rejection, exact file transitions, approval fingerprints, account actions, API read and write approvals, automatic-write restrictions, real local Git clone and staged push, non-fast-forward rejection, symlink push rejection, revocation during a blocked write, pairing, replay rejection, encrypted handoff, approval bounds, rate limits, rotation, and audit behavior.
+
+The tests use a local GitHub mock and local Git repositories. They cover branch-filtered Git advertisements, rejection of wants outside allowed branch tips, Contents API symlink rejection, one-time handoff, exact review rendering, automatic API write restrictions, and the existing file, Git, pairing, and revocation cases. They do not use a live GitHub account, validate provider proxy behavior, or establish production security. No absolute security guarantee is made.

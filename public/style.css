@@ -33,3 +33,5 @@ input[type=text],input[type=password],input[type=number],select,textarea{border-
 @media(max-width:520px){.main{margin:0;width:100%}.topbar{padding:0 20px}.content{padding:30px 18px}h1{font-size:29px}}
 
 .brand{font-size:16px;line-height:1.15;letter-spacing:-.35px}
+.brand-dot{color:#a17d46}.stat-value-connection{font-size:16px;margin-top:13px}.section-space{margin-top:32px}.help-space{margin-top:26px}.mt5{margin-top:5px}.mt8{margin-top:8px}.mt9{margin-top:9px}.mt10{margin-top:10px}.mt16{margin-top:16px}.mt18{margin-top:18px}.mt22{margin-top:22px}.mb9{margin-bottom:9px}.mb10{margin-bottom:10px}.mb12{margin-bottom:12px}.mb20{margin-bottom:20px}.my8{margin:8px 0}.optional{font-weight:400;color:#a5b2a9}.access-foot{text-align:center;margin-top:22px}.banner-space{margin-top:20px}.private-check{padding-left:0}.button-row{display:flex;gap:8px;flex-wrap:wrap}.notice-space{margin-top:22px;margin-bottom:0}
+.access-header .eyebrow{color:#8b7657;letter-spacing:1.35px;margin-bottom:9px}.access-header .brand{font-size:23px}.recipient-note{border-left:3px solid #a17d46;padding-left:12px}
