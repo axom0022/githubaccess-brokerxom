@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: keyroom-broker
+    name: githubacess-brokerxom
     runtime: node
     plan: free
     buildCommand: npm install --omit=dev
