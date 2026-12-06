@@ -74,12 +74,11 @@ const PUBLIC_ORIGIN = PUBLIC_ORIGINS[0] || '';
 let runtimeAccessOrigin = '';
 let tunnelEverStarted = false;
 let tunnelManager = null;
+const staticPublicOriginValues = new Set(String(process.env.KEYROOM_PUBLIC_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
 function updateRuntimeOrigin(origin) {
-  const previous = runtimeAccessOrigin;
   runtimeAccessOrigin = origin;
   if (origin) tunnelEverStarted = true;
-  const values = new Set(String(process.env.KEYROOM_PUBLIC_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
-  if (previous) values.delete(previous);
+  const values = new Set(staticPublicOriginValues);
   if (origin) values.add(origin);
   process.env.KEYROOM_PUBLIC_ORIGINS = [...values].join(',');
 }
