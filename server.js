@@ -35,6 +35,7 @@ const { GitHub } = require('./lib/github');
 const { FileService } = require('./lib/files');
 const { cleanup: cleanupGit, pushStaged, stagePush } = require('./lib/gitpush');
 const { TunnelManager, hostedBrokerOrigins } = require('./lib/tunnel');
+const { TokenVault, wipe: wipeTokenVault } = require('./lib/token-vault');
 const { advertiseReceivePack, advertiseUploadPack, maxUploadBytes, validateUploadPack } = require('./lib/gitread');
 const { lineDiff } = require('./lib/textdiff');
 const {
@@ -107,10 +108,59 @@ const audit = new AuditLog();
 const uploadFiles = new Set();
 const handoffs = new Map();
 const startedAt = now();
+const tokenVault = new TokenVault();
 let activeGitBodies = 0;
 const gitBodyBudget = 256 * 1024 * 1024;
 let storedApiRules = 0;
 const ownerApiRules = new Map();
+function githubTokenKind(token) {
+  if (/^github_pat_[A-Za-z0-9_]{10,255}$/.test(token)) return 'fine-grained';
+  if (/^ghp_[A-Za-z0-9]{10,255}$/.test(token)) return 'classic';
+  return '';
+}
+function tokenContext(id, login) {
+  return 'githubaccess-brokerxom token vault\n' + id + '\n' + login;
+}
+function ownerClientHash(req) {
+  const agent = String(req.headers['user-agent'] || '').slice(0, 400);
+  const address = process.env.KEYROOM_BIND_OWNER_IP === '1' ? clientAddress(req) : '';
+  return digest('githubaccess-brokerxom owner client\n' + agent + '\n' + address);
+}
+function revokeOwner(session, reason) {
+  if (!session) return;
+  for (const grant of grants.values()) if (grant.owner === session.id) revoke(grant, reason);
+  sessions.delete(session.id);
+  wipeTokenVault(session.tokenVault);
+}
+function tokenFor(session) {
+  try {
+    return tokenVault.open(session.tokenVault, tokenContext(session.id, session.login));
+  } catch {
+    revokeOwner(session, 'token_vault_failed');
+    fail(401, 'The protected token vault could not be opened. Connect GitHub again.');
+  }
+}
+function createOwnerSession(id, token, user, tokenKind, scopes, clientHash) {
+  const hash = digest(id);
+  const session = {
+    id: hash,
+    login: user.login,
+    tokenKind,
+    tokenScopes: scopes,
+    tokenFingerprint: tokenVault.fingerprint(token),
+    tokenVault: tokenVault.seal(token, tokenContext(hash, user.login)),
+    clientHash,
+    expires: now() + OWNER_LIFETIME_MS,
+    lastUsed: now()
+  };
+  Object.defineProperty(session, 'token', { enumerable: false, get() { return tokenFor(this); } });
+  sessions.set(hash, session);
+  return session;
+}
+function tokenScopes(headers) {
+  const value = headers && typeof headers.get === 'function' ? String(headers.get('x-oauth-scopes') || '') : '';
+  return [...new Set(value.split(',').map(scope => scope.trim()).filter(scope => /^[a-z0-9:_-]{1,80}$/i.test(scope)))].slice(0, 60);
+}
 function reserveGitBody(req) {
   const length = Number(req.headers['content-length'] || 0);
   const size = Number.isFinite(length) && length > 0 ? Math.min(length, 100 * 1024 * 1024) : 100 * 1024 * 1024;
@@ -314,11 +364,13 @@ function ownerFrom(req) {
   const hash = digest(id);
   const session = sessions.get(hash);
   if (!sessionActive(session)) {
-    if (session) {
-      for (const grant of grants.values()) if (grant.owner === hash) revoke(grant, 'session_expired');
-      sessions.delete(hash);
-    }
+    if (session) revokeOwner(session, 'session_expired');
     fail(401, 'Your owner session ended. Connect GitHub again.');
+  }
+  if (!session.clientHash || !safeEqual(session.clientHash, ownerClientHash(req))) {
+    audit.add('owner_session_client_rejected', { owner: session.id, login: session.login, outcome: 'rejected' });
+    revokeOwner(session, 'session_client_changed');
+    fail(401, 'This owner session belongs to a different browser. Connect GitHub again.');
   }
   session.lastUsed = now();
   return { session, viaCookie };
@@ -332,7 +384,7 @@ function checkGrant(grant, session) {
   if (!grant || grant.revoked || grant.expires <= now() || grant.lastUsed + grant.idleMs <= now()) fail(401, 'This access key is invalid, expired, or revoked.');
   if (grant.credentialMode === 'paired' && !grant.paired) fail(401, 'This grant has not completed device pairing.');
   if (session && (!sessionActive(session) || session.expires <= now())) {
-    revoke(grant, 'session_expired');
+    revokeOwner(session, 'session_expired');
     fail(401, 'The owner session has ended.');
   }
 }
@@ -1471,51 +1523,57 @@ async function handle(req, res) {
     const body = await readJson(req, 64 * 1024);
     if (typeof body.token !== 'string' || !body.token.trim() || body.token.length > 500) fail(400, 'Enter a valid GitHub token.');
     const token = body.token.trim();
-    if (process.env.KEYROOM_ALLOW_CLASSIC_TOKEN !== '1' && !token.startsWith('github_pat_')) fail(400, 'Use a fine-grained GitHub personal access token beginning with github_pat_.');
+    const tokenKind = githubTokenKind(token);
+    if (!tokenKind) fail(400, 'Enter a classic personal access token beginning with ghp_ or a fine-grained token beginning with github_pat_.');
+    if (tokenKind === 'classic' && process.env.KEYROOM_ALLOW_CLASSIC_TOKEN === '0') fail(403, 'Classic personal access tokens are disabled on this server. Use a fine-grained token.');
+    if (tokenKind === 'classic' && body.classicConfirmed !== true) fail(400, 'Classic personal access tokens can have broad access. Confirm that you want to use this classic token.');
     const github = new GitHub(token);
-    const user = await github.json('/user');
+    const identity = await github.jsonDetailed('/user');
+    const user = identity.data;
     if (!user || typeof user.login !== 'string') fail(400, 'Could not identify this GitHub account.');
+    const scopes = tokenKind === 'classic' ? tokenScopes(identity.headers) : [];
+    const broadScopes = scopes.filter(scope => /^(?:admin(?::|$)|delete_repo$|delete:packages$|write:packages$|write:org$|manage_|site_admin$)/i.test(scope));
+    if (broadScopes.length && process.env.KEYROOM_ALLOW_BROAD_CLASSIC_TOKEN !== '1') fail(403, 'This classic token has high-risk GitHub scopes: ' + broadScopes.join(', ') + '. Use a narrower token or explicitly allow broad classic tokens on this server.');
     const oldHeader = req.headers['x-keyroom-owner'];
     const cookies = parseCookies(req.headers.cookie);
     const oldId = typeof oldHeader === 'string' && oldHeader ? oldHeader : cookies.__Host_keyroom_owner || cookies.keyroom_owner;
     if (oldId) {
       const oldHash = digest(oldId);
-      for (const grant of grants.values()) if (grant.owner === oldHash) revoke(grant, 'owner_replaced');
-      sessions.delete(oldHash);
+      const oldSession = sessions.get(oldHash);
+      if (oldSession) revokeOwner(oldSession, 'owner_replaced');
+      else sessions.delete(oldHash);
     }
     if (sessions.size >= 1000) {
-      for (const [key, value] of sessions) if (!sessionActive(value)) sessions.delete(key);
+      for (const [key, value] of sessions) if (!sessionActive(value)) revokeOwner(value, 'session_expired');
       if (sessions.size >= 1000) fail(429, 'Too many owner sessions are active. Try again later.');
     }
     const id = random();
     const hash = digest(id);
-    sessions.set(hash, {
-      id: hash,
-      token,
-      login: user.login,
-      expires: now() + OWNER_LIFETIME_MS,
-      lastUsed: now()
-    });
-    audit.add('owner_connected', { owner: hash, login: user.login, outcome: 'success' });
+    const session = createOwnerSession(id, token, user, tokenKind, scopes, ownerClientHash(req));
+    audit.add('owner_connected', { owner: hash, login: user.login, authKind: tokenKind, authFingerprint: session.tokenFingerprint, authScopes: scopes, outcome: 'success' });
     return send(res, 200, {
       login: user.login,
       ownerKey: id,
+      tokenType: tokenKind,
+      tokenScopes: scopes,
       idleSeconds: OWNER_IDLE_MS / 1000,
-      expires: now() + OWNER_LIFETIME_MS
+      expires: session.expires
     });
   }
   if (pathname === '/api/session' && req.method === 'GET') {
     const session = requireOwner(req);
     return send(res, 200, {
       login: session.login,
+      tokenType: session.tokenKind,
+      tokenScopes: session.tokenScopes,
+      tokenFingerprint: session.tokenFingerprint,
       expires: session.expires,
       idleExpires: session.lastUsed + OWNER_IDLE_MS
     });
   }
   if (pathname === '/api/logout' && req.method === 'POST') {
     const session = requireOwner(req);
-    for (const grant of grants.values()) if (grant.owner === session.id) revoke(grant, 'owner_logout');
-    sessions.delete(session.id);
+    revokeOwner(session, 'owner_logout');
     audit.add('owner_logout', { owner: session.id, outcome: 'success' });
     return send(res, 200, { ok: true }, {
       'Set-Cookie': ownerCookie(req, '', 0)
@@ -1908,6 +1966,7 @@ function shutdown() {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('exit', () => {
+  for (const session of sessions.values()) wipeTokenVault(session.tokenVault);
   if (tunnelManager && tunnelManager.child) {
     try {
       tunnelManager.child.kill('SIGTERM');
@@ -1916,11 +1975,8 @@ process.on('exit', () => {
 });
 setInterval(() => {
   const time = now();
-  for (const [hash, session] of sessions) {
-    if (!sessionActive(session)) {
-      for (const grant of grants.values()) if (grant.owner === hash) revoke(grant, 'session_expired');
-      sessions.delete(hash);
-    }
+  for (const [, session] of sessions) {
+    if (!sessionActive(session)) revokeOwner(session, 'session_expired');
   }
   for (const [id, grant] of grants) {
     if (!sessions.has(grant.owner) || grant.expires + 3600000 < time) {

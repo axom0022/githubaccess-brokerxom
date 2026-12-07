@@ -58,6 +58,9 @@ class MockGitHub {
     this.root = root;
     this.bare = path.join(root, 'tester', 'project.git');
     this.token = token;
+    this.oauthScopes = '';
+    this.requireToken = false;
+    this.alternateToken = '';
     this.requests = [];
     this.state = { profileName: 'Original', repos: [], uploads: [], graphql: [], blockedBlobs: false, releaseBlob: null, blobStarted: null };
     this.server = http.createServer((req, res) => this.handle(req, res));
@@ -105,7 +108,8 @@ class MockGitHub {
         this.state.uploads.push({ path: url.pathname, method: req.method, body: Buffer.from(body), contentType: req.headers['content-type'] });
         return this.json(res, 201, { id: 1, name: 'asset.bin', size: body.length });
       }
-      if (url.pathname === '/user' && req.method === 'GET') return this.json(res, 200, { login: 'tester', name: this.state.profileName });
+      if (this.requireToken && req.headers.authorization !== 'Bearer ' + this.token && (!this.alternateToken || req.headers.authorization !== 'Bearer ' + this.alternateToken)) return this.json(res, 401, { message: 'Bad credentials' });
+      if (url.pathname === '/user' && req.method === 'GET') return this.json(res, 200, { login: 'tester', name: this.state.profileName }, this.oauthScopes ? { 'x-oauth-scopes': this.oauthScopes } : {});
       if (url.pathname === '/user' && req.method === 'PATCH') {
         const data = JSON.parse(body.toString('utf8') || '{}');
         this.state.profileName = data.name;

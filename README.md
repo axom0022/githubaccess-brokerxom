@@ -1,8 +1,8 @@
 # githubaccess brokerxom
 
-githubaccess brokerxom is a memory-only GitHub authorization broker. An owner connects the original GitHub token, defines narrow permissions, and gives a recipient a separate temporary credential. The original token is never returned to recipients.
+githubaccess brokerxom is an experimental, memory-only GitHub authorization broker. An owner connects the original GitHub token, defines narrow permissions, and gives a recipient a separate temporary credential. The original token is never returned to recipients.
 
-Use a fine-grained GitHub token restricted to the repositories and permissions needed for a test. A server operator or a compromised server can access the original token while the owner session is active. Restarting the process clears sessions, grants, pending requests, pairings, and audit entries.
+This is not an independently audited security product. Both classic and fine-grained GitHub personal access tokens are accepted. Fine-grained tokens restricted to the repositories and permissions needed for a test are recommended. A server operator or a compromised server can access the original token while the owner session is active. Restarting the process clears sessions, grants, pending requests, pairings, and audit entries.
 
 ## Access modes
 
@@ -60,6 +60,14 @@ Device-paired grants use a one-time pairing code and a P-256 key pair created by
 
 Owner sessions use a separate owner key in browser sessionStorage. Recipient requests never receive the owner key. Keys and tokens should not be placed in URLs, chat messages, shell arguments, logs, persistent Git configuration, or browser localStorage.
 
+## Original token protection
+
+Classic `ghp_` tokens and fine-grained `github_pat_` tokens are accepted. Classic tokens require explicit owner confirmation. Set `KEYROOM_ALLOW_CLASSIC_TOKEN=0` to disable classic tokens. Classic tokens with high-risk scopes are rejected unless `KEYROOM_ALLOW_BROAD_CLASSIC_TOKEN=1` is set.
+
+The original token is sealed with AES-256-GCM before it is stored in the in-memory session. Each record uses a random initialization vector and authenticated session context. The vault key is random per process unless `KEYROOM_TOKEN_VAULT_KEY` is set to a 32-byte base64 value or 64 hexadecimal characters. Owner sessions are also bound to a browser fingerprint. Set `KEYROOM_BIND_OWNER_IP=1` to include the client address in that binding.
+
+The original token is never returned to recipients, included in links, written to audit entries, or stored as session plaintext. Logout, expiry, replacement, client-binding failure and vault failure wipe the sealed record. The server must decrypt the token to call GitHub, so encryption in memory does not protect against a fully compromised running process.
+
 ## Expiry, limits, approval, and revocation
 
 Grants have a hard lifetime and an idle timeout, each between 1 and 480 minutes. The defaults are a 30-minute lifetime, a five-minute idle timeout, 1,000 authenticated requests, and 60 requests per rolling minute. Request counts include denied attempts and Git protocol steps. Rate history survives rotation, while the request counter resets. Hard expiry is preserved by rotation.
@@ -110,5 +118,8 @@ The Vercel deployment serves the static landing page at `/` and rewrites `/acces
 
 Vercel rewrites are subject to the hosting plan's request and response body limits. Large Git pushes or API uploads may need a direct recipient Git origin on a separate hostname that is also routed to the same backend. Render Free sleeps and restarts, which clears all in-memory sessions, grants, pairings, handoffs, and pending approvals.
 
-## owner portal/site : https://githubaccess-brokerxom-backend.onrender.com/
-## recepient/2nd side portal : https://githubacess-brokerxom.vercel.app/access
+## Run and test
+
+Run `npm start` to start the local service. Run `npm test` to execute the mocked integration suite and UI checks. The suite covers scoped file access, symlink rejection, exact file transitions, approval fingerprints, account actions, API read and write approvals, automatic-write restrictions, real local Git clone and staged push, non-fast-forward rejection, symlink push rejection, revocation during a blocked write, pairing, replay rejection, encrypted handoff, approval bounds, rate limits, rotation, and audit behavior.
+
+The tests use a local GitHub mock and local Git repositories. They cover branch-filtered Git advertisements, rejection of wants outside allowed branch tips, Contents API symlink rejection, one-time handoff, exact review rendering, automatic API write restrictions, and the existing file, Git, pairing, and revocation cases. They do not use a live GitHub account, validate provider proxy behavior, or establish production security. No absolute security guarantee is made.
