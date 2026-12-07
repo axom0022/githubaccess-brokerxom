@@ -98,9 +98,17 @@ Cloudflared is the first tunnel provider. On Linux x64, the broker can download 
 
 The bearer link has the form `/access#handoff.ID.SECRET`. The server stores the encrypted recipient key for one retrieval and the fragment contains the decryption secret. The original GitHub token is never placed in the link. The fragment is not sent to the tunnel in HTTP requests, but the complete link is still a bearer secret and a chat application can log it. Treat the link as sensitive, use a trusted channel, and rely on the short expiry and one-time retrieval to reduce exposure. This does not make an intercepted link safe.
 
-The share window also creates hosted launcher fallbacks for `https://githubacess-brokerxom.vercel.app` and `https://keyroom-seven.vercel.app`. These use the same `/access` endpoint as the hosted version and lead the recipient back to the temporary tunnel. Both hosted addresses now serve the lightweight launcher in `hosted/`, with `/pair` as an alias. The launcher keeps the handoff secret in the fragment, validates the temporary tunnel target, and requires a click before navigating. It does not store recipient keys. The direct tunnel link remains the primary link and does not depend on the hosted deployment.
+The share window also creates hosted launcher fallbacks for `https://githubacess-brokerxom.vercel.app` and `https://keyroom-seven.vercel.app`. These use the same `/access` endpoint as the hosted version and lead the recipient back to the temporary tunnel. When the hosted backend is connected, Vercel rewrites the recipient routes to Render and the recipient bundle handles both handoff and launcher fragments. The static launcher in `hosted/` remains available for deployments without a backend. The direct tunnel link remains the primary local-sharing method and does not depend on the hosted deployment.
 
 The managed tunnel stops when the local broker stops. An owner can also stop it with `DELETE /api/tunnel` from localhost. Tunnel controls are rejected on the public recipient origin, and the public origin cannot retrieve the owner page, owner JavaScript, owner session APIs, or approval controls. Keep the local broker running while the recipient uses the grant.
+
+## Hosted Render and Vercel deployment
+
+The Render Blueprint defines the backend service `githubaccess-brokerxom-backend`. Its owner origin is `https://githubaccess-brokerxom-backend.onrender.com`. The recipient origins are `https://githubacess-brokerxom.vercel.app` and `https://keyroom-seven.vercel.app`. The owner origin is not included in recipient responses or share links.
+
+The Vercel deployment serves the static landing page at `/` and rewrites `/access`, `/pair`, recipient scripts, recipient APIs, Git transport, GitHub API proxy routes, uploads, and health checks to the Render backend. Vercel preserves the original host for backend portal classification. The recipient portal handles API requests on its own origin.
+
+Vercel rewrites are subject to the hosting plan's request and response body limits. Large Git pushes or API uploads may need a direct recipient Git origin on a separate hostname that is also routed to the same backend. Render Free sleeps and restarts, which clears all in-memory sessions, grants, pairings, handoffs, and pending approvals.
 
 ## Run and test
 

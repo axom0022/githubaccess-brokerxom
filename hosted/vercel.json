@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    { "source": "/access", "destination": "https://githubaccess-brokerxom-backend.onrender.com/access" },
+    { "source": "/access/", "destination": "https://githubaccess-brokerxom-backend.onrender.com/access" },
+    { "source": "/pair", "destination": "https://githubaccess-brokerxom-backend.onrender.com/pair" },
+    { "source": "/pair/", "destination": "https://githubaccess-brokerxom-backend.onrender.com/pair" },
+    { "source": "/recipient.js", "destination": "https://githubaccess-brokerxom-backend.onrender.com/recipient.js" },
+    { "source": "/pair.js", "destination": "https://githubaccess-brokerxom-backend.onrender.com/pair.js" },
+    { "source": "/style.css", "destination": "https://githubaccess-brokerxom-backend.onrender.com/style.css" },
+    { "source": "/healthz", "destination": "https://githubaccess-brokerxom-backend.onrender.com/healthz" },
+    { "source": "/api/:path*", "destination": "https://githubaccess-brokerxom-backend.onrender.com/api/:path*" },
+    { "source": "/github/:path*", "destination": "https://githubaccess-brokerxom-backend.onrender.com/github/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://githubaccess-brokerxom-backend.onrender.com/uploads/:path*" },
+    { "source": "/git/:path*", "destination": "https://githubaccess-brokerxom-backend.onrender.com/git/:path*" }
+  ]
+}

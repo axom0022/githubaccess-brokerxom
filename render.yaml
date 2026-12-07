@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: githubacess-brokerxom
+    name: githubaccess-brokerxom-backend
     runtime: node
     plan: free
     buildCommand: npm install --omit=dev
@@ -14,8 +14,10 @@ services:
       - key: KEYROOM_TRUST_PROXY
         value: '1'
       - key: KEYROOM_OWNER_ORIGIN
-        sync: false
+        value: https://githubaccess-brokerxom-backend.onrender.com
       - key: KEYROOM_ACCESS_ORIGIN
-        sync: false
+        value: https://githubacess-brokerxom.vercel.app
       - key: KEYROOM_ACCESS_ORIGINS
         value: https://keyroom-seven.vercel.app
+      - key: KEYROOM_GIT_ORIGIN
+        value: https://githubacess-brokerxom.vercel.app
