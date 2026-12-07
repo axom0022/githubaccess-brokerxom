@@ -1,8 +1,8 @@
 # githubaccess brokerxom
 
-githubaccess brokerxom is an experimental, memory-only GitHub authorization broker. An owner connects the original GitHub token, defines narrow permissions, and gives a recipient a separate temporary credential. The original token is never returned to recipients.
+githubaccess brokerxom is a memory-only GitHub authorization broker. An owner connects the original GitHub token, defines narrow permissions, and gives a recipient a separate temporary credential. The original token is never returned to recipients.
 
-This is not an independently audited security product. Use a fine-grained GitHub token restricted to the repositories and permissions needed for a test. A server operator or a compromised server can access the original token while the owner session is active. Restarting the process clears sessions, grants, pending requests, pairings, and audit entries.
+Use a fine-grained GitHub token restricted to the repositories and permissions needed for a test. A server operator or a compromised server can access the original token while the owner session is active. Restarting the process clears sessions, grants, pending requests, pairings, and audit entries.
 
 ## Access modes
 
@@ -110,8 +110,5 @@ The Vercel deployment serves the static landing page at `/` and rewrites `/acces
 
 Vercel rewrites are subject to the hosting plan's request and response body limits. Large Git pushes or API uploads may need a direct recipient Git origin on a separate hostname that is also routed to the same backend. Render Free sleeps and restarts, which clears all in-memory sessions, grants, pairings, handoffs, and pending approvals.
 
-## Run and test
-
-Run `npm start` to start the local service. Run `npm test` to execute the mocked integration suite and UI checks. The suite covers scoped file access, symlink rejection, exact file transitions, approval fingerprints, account actions, API read and write approvals, automatic-write restrictions, real local Git clone and staged push, non-fast-forward rejection, symlink push rejection, revocation during a blocked write, pairing, replay rejection, encrypted handoff, approval bounds, rate limits, rotation, and audit behavior.
-
-The tests use a local GitHub mock and local Git repositories. They cover branch-filtered Git advertisements, rejection of wants outside allowed branch tips, Contents API symlink rejection, one-time handoff, exact review rendering, automatic API write restrictions, and the existing file, Git, pairing, and revocation cases. They do not use a live GitHub account, validate provider proxy behavior, or establish production security. No absolute security guarantee is made.
+## owner portal/site : https://githubaccess-brokerxom-backend.onrender.com/
+## recepient/2nd side portal : https://githubacess-brokerxom.vercel.app/access
