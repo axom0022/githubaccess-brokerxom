@@ -3,6 +3,8 @@ services:
     name: githubaccess-brokerxom-backend
     runtime: node
     plan: free
+    branch: main
+    autoDeployTrigger: commit
     buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
