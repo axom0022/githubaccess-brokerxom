@@ -86,6 +86,10 @@ async function json(pathname, portal, options = {}) {
     assert.equal((await request('/style.css', 'owner')).status, 200);
     assert.equal((await request('/style.css', 'access')).status, 200);
     assert.equal((await request('/healthz', 'unknown')).status, 200);
+    response = await request('/github-operations.json', 'owner');
+    assert.equal(response.status, 200, 'owner API catalog must not be captured by the GitHub proxy route');
+    assert((await response.text()).includes('"id":"meta/root"'));
+    assert.equal((await request('/github-operations.json', 'access')).status, 403, 'recipient origin must not receive the owner API catalog');
     assert.equal((await request('/', 'unknown')).status, 403);
     response = await request('/healthz', 'unknown', { headers: { 'X-Forwarded-Host': 'unrelated.example' } });
     assert.equal(response.status, 200);

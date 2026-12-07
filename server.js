@@ -1170,7 +1170,7 @@ async function handle(req, res) {
       fail(403, 'This route is not available on this portal origin.');
     }
   }
-  if (pathname.startsWith('/github') || pathname.startsWith('/uploads')) {
+  if (pathname === '/github' || pathname.startsWith('/github/') || pathname === '/uploads' || pathname.startsWith('/uploads/')) {
     const service = pathname === '/uploads' || pathname.startsWith('/uploads/') ? 'uploads' : 'api';
     const prefix = service === 'api' ? '/github' : '/uploads';
     const target = canonicalApiPath(pathname.slice(prefix.length) || '/');
