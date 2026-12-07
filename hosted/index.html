@@ -1,1 +1,73 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>githubaccess brokerxom | recipient access</title><style>body{margin:0;background:#f7f7f5;color:#202b39;font:15px/1.6 Arial,sans-serif}header{background:#fff;border-bottom:1px solid #d7dce1;padding:20px 8%;font:bold 24px Georgia,serif;color:#253b56}main{max-width:900px;margin:65px auto;padding:0 24px}small{color:#8b7657;letter-spacing:.12em;font-weight:bold}h1,h2{font-family:Georgia,serif;font-weight:400;color:#1a2738}h1{font-size:36px}.notice{background:#f9f6ee;border:1px solid #e2d7c3;padding:22px;margin:30px 0}.notice p{margin:5px 0 0;color:#746d61}.panel{background:white;border:1px solid #dce1e5;padding:35px}.steps{display:flex;gap:20px;margin-top:25px}.steps section{flex:1}a.button{display:inline-block;background:#283f5b;border:1px solid #283f5b;color:#fff;padding:11px 16px;text-decoration:none}footer{margin-top:40px;color:#8b98a1;font-size:12px}@media(max-width:600px){.steps{display:block}}</style><header>githubaccess brokerxom<span style="color:#a17d46">.</span></header><main><small>GITHUB ACCESS MANAGEMENT</small><h1>Manage access with confidence.</h1><p>A straightforward way to share limited GitHub access.</p><div class="notice"><strong>Recipient portal</strong><p>Use the complete one-time link supplied by the owner. It carries the temporary recipient credential. The original GitHub token is never shared.</p></div><div class="panel"><h2>Open your temporary access</h2><p>This address serves the recipient side only. Owner controls and GitHub token connection are not available here.</p><a class="button" href="/access">Open recipient portal</a></div><h2 style="margin-top:40px">How it works</h2><div class="steps"><section><strong>01 · Connect privately</strong><p>The owner connects a limited GitHub token to the broker.</p></section><section><strong>02 · Set boundaries</strong><p>The owner chooses permissions, branches, time limits and approvals.</p></section><section><strong>03 · Share a link</strong><p>The recipient uses a separate revocable credential through a secure handoff.</p></section></div><footer>githubaccess brokerxom · Experimental access broker</footer></main></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>githubaccess brokerxom</title>
+<style>
+body{margin:0;background:#f5f3ed;color:#252a30;font:16px/1.6 Georgia,'Times New Roman',serif}
+a{color:#253f5b}
+.masthead{background:#fff;border-bottom:1px solid #c9cdd2}
+.masthead-inner{max-width:960px;margin:auto;padding:22px 24px;display:flex;align-items:baseline;justify-content:space-between;gap:24px}
+.brand{font-size:24px;color:#1d344c;text-decoration:none}
+nav{font-family:Arial,Helvetica,sans-serif;font-size:14px}
+nav a{margin-left:22px}
+main{max-width:960px;margin:auto;padding:46px 24px 60px}
+h1{font-size:36px;font-weight:400;line-height:1.2;margin:0 0 14px;color:#1a2738}
+h2{font-size:24px;font-weight:400;margin:42px 0 16px;padding-bottom:8px;border-bottom:1px solid #c9cdd2;color:#1a2738}
+.lede{font-size:18px;max-width:720px;margin:0}
+.notice{background:#fff;border:1px solid #d7d2c6;border-left:4px solid #8b7657;padding:17px 20px;margin:28px 0}
+.notice p{margin:6px 0 0}
+.actions{margin:26px 0;font-family:Arial,Helvetica,sans-serif}
+.button{display:inline-block;background:#283f5b;border:1px solid #283f5b;color:#fff;padding:10px 17px;text-decoration:none;font-size:14px;margin:0 8px 8px 0}
+.button.secondary{background:#fff;color:#283f5b;border-color:#aeb8c2}
+ol{padding-left:24px}
+li{margin:12px 0;padding-left:4px}
+dt{font-weight:bold;color:#1a2738;margin-top:16px}
+dd{margin:3px 0 0}
+footer{border-top:1px solid #c9cdd2;max-width:960px;margin:auto;padding:20px 24px 36px;color:#6c737a;font:13px Arial,Helvetica,sans-serif}
+@media(max-width:640px){.masthead-inner{display:block}.brand{display:block;margin-bottom:10px}nav a{margin:0 18px 0 0}main{padding-top:32px}h1{font-size:30px}}
+</style>
+</head>
+<body>
+<header class="masthead">
+<div class="masthead-inner">
+<a class="brand" href="/">githubaccess brokerxom</a>
+<nav aria-label="Recipient navigation">
+<a href="/access">Recipient access</a>
+<a href="/pair">Device pairing</a>
+</nav>
+</div>
+</header>
+<main>
+<h1>Temporary GitHub access</h1>
+<p class="lede">Issue a separate credential with a fixed expiry, repository scope, permitted actions, branch restrictions and optional owner approval.</p>
+<div class="notice">
+<strong>Recipient portal</strong>
+<p>Use the complete one-time link supplied by the owner. It carries the temporary recipient credential. The original GitHub token is not included.</p>
+</div>
+<div class="actions">
+<a class="button" href="/access">Open recipient portal</a>
+<a class="button secondary" href="/pair">Pair a device</a>
+</div>
+<h2>How it works</h2>
+<ol>
+<li><strong>The owner connects GitHub.</strong> The original token remains in server memory.</li>
+<li><strong>The owner sets the grant.</strong> Repositories, actions, branches, paths, expiry and approval rules are selected.</li>
+<li><strong>The recipient uses a separate credential.</strong> The credential can be revoked and expires automatically.</li>
+</ol>
+<h2>Access methods</h2>
+<dl>
+<dt>Files</dt>
+<dd>Read, write or delete permitted text files.</dd>
+<dt>Git</dt>
+<dd>Clone, fetch and push within the approved repository and branch scope.</dd>
+<dt>GitHub API</dt>
+<dd>Use only the methods and paths allowed by the owner.</dd>
+<dt>Account actions</dt>
+<dd>Change a display name or request repository creation when permitted.</dd>
+</dl>
+</main>
+<footer>githubaccess brokerxom. Experimental software.</footer>
+</body>
+</html>
